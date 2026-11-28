@@ -70,6 +70,32 @@ interface StudioEditorProps {
   onDimensionsChange: (dims: { width: number; height: number }) => void;
 }
 
+const AdjustSlider: React.FC<{
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (v: number) => void;
+  onCommit: () => void;
+}> = ({ label, min, max, value, onChange, onCommit }) => (
+  <div>
+    <div className="flex justify-between text-xs mb-1">
+      <span className="text-zinc-600 dark:text-zinc-300">{label}</span>
+      <span className="font-mono tabular-nums text-zinc-500">{value}</span>
+    </div>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      onPointerUp={onCommit}
+      onTouchEnd={onCommit}
+      className="w-full studio-slider"
+    />
+  </div>
+);
+
 export const StudioEditor: React.FC<StudioEditorProps> = ({
   lang,
   onChangeLang,
@@ -450,8 +476,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
   // Aspect Ratio Crop Helper
   const handleSelectAspectRatio = (ratio: AspectRatioOption) => {
-    if (ratio === 'original') {
-      updateTransform({ aspectRatio: 'original', crop: { x: 0, y: 0, w: 1, h: 1 } });
+    if (ratio === 'original' || ratio === 'free') {
+      updateTransform({ aspectRatio: ratio, crop: { x: 0, y: 0, w: 1, h: 1 } });
       return;
     }
     const targetAspect = getAspectRatioNumber(
@@ -890,22 +916,22 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
           </div>
 
           {/* Language Switcher */}
-          <div className="inline-flex items-center rounded-lg border border-zinc-300 dark:border-white/10 bg-white dark:bg-[#0B0D10] p-0.5">
-            {(['ar', 'en', 'fr'] as Language[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => onChangeLang(l)}
-                className={`px-2 py-1 rounded text-[11px] font-semibold uppercase cursor-pointer ${
-                  lang === l
-                    ? 'bg-amber-500 text-zinc-950'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                }`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          <select
+            value={lang}
+            onChange={(e) => onChangeLang(e.target.value as Language)}
+            className="rounded-lg border border-zinc-300 dark:border-white/10 bg-white dark:bg-[#0B0D10] px-2 py-1.5 text-[11px] font-semibold cursor-pointer"
+          >
+            <option value="ar">العربية</option>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="es">Español</option>
+            <option value="de">Deutsch</option>
+            <option value="pt">Português</option>
+            <option value="zh">中文</option>
+            <option value="hi">हिन्दी</option>
+            <option value="ru">Русский</option>
+            <option value="ja">日本語</option>
+          </select>
 
           <button
             type="button"
@@ -976,24 +1002,20 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
                     {t.crop.aspectRatio}
                   </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['original', '3:4', '1:1', '4:3', '9:16', '16:9'] as AspectRatioOption[]).map(
-                      (ratio) => (
-                        <button
-                          key={ratio}
-                          type="button"
-                          onClick={() => handleSelectAspectRatio(ratio)}
-                          className={`py-2 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                            snapshot.transform.aspectRatio === ratio
-                              ? 'bg-amber-500 text-zinc-950 border-amber-500'
-                              : 'border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                          }`}
-                        >
-                          {ratio === 'original' ? t.crop.original : ratio}
-                        </button>
-                      )
-                    )}
-                  </div>
+                  <select
+                    value={snapshot.transform.aspectRatio}
+                    onChange={(e) => handleSelectAspectRatio(e.target.value as AspectRatioOption)}
+                    className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13161B] px-3 py-2 text-xs font-medium cursor-pointer"
+                  >
+                    <option value="free">{t.crop.free}</option>
+                    <option value="original">{t.crop.original}</option>
+                    <option value="1:1">1:1 Square</option>
+                    <option value="9:16">9:16 Story</option>
+                    <option value="4:5">4:5 Post</option>
+                    <option value="16:9">16:9 Cover</option>
+                    <option value="3:4">3:4 Portrait</option>
+                    <option value="4:3">4:3 Landscape</option>
+                  </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1730,6 +1752,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                       <option value="4:3">4:3</option>
                       <option value="9:16">9:16</option>
                       <option value="16:9">16:9</option>
+                      <option value="4:5">4:5</option>
                     </select>
                   </div>
                 </div>
@@ -1773,7 +1796,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   setCursorPos(null);
                   handlePointerUp();
                 }}
-                className={`max-w-full max-h-[68vh] lg:max-h-[75vh] w-auto h-auto block ${
+                className={`max-w-full max-h-[55vh] sm:max-h-[65vh] lg:max-h-[75vh] w-auto h-auto block ${
                   activeTool === 'retouch' ? 'cursor-crosshair' : 'cursor-default'
                 }`}
               />
@@ -1831,6 +1854,8 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
               <span>
                 {snapshot.transform.aspectRatio === 'original'
                   ? t.crop.original
+                  : snapshot.transform.aspectRatio === 'free'
+                  ? t.crop.free
                   : snapshot.transform.aspectRatio}
               </span>
               <span aria-hidden="true">·</span>

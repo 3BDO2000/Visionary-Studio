@@ -11,6 +11,8 @@ import type {
 import { getTranslations } from '../i18n/translations';
 import { getExportDimensions, renderCompositionToCanvas } from '../utils/canvasEngine';
 
+export type ExportResolution = ResolutionOption | 'original';
+
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -35,7 +37,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   baseHeight,
 }) => {
   const t = getTranslations(lang);
-  const [resolution, setResolution] = useState<ResolutionOption>('4K');
+  const [resolution, setResolution] = useState<ExportResolution>('4K');
   const [aspectRatio, setAspectRatio] = useState<AspectRatioOption>(transform.aspectRatio);
   const [format, setFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
   const [quality, setQuality] = useState<number>(94);
@@ -62,7 +64,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         overrideAspectRatio: aspectRatio,
       });
       const ext = format === 'image/png' ? 'png' : format === 'image/webp' ? 'webp' : 'jpg';
-      const dataUrl = offscreen.toDataURL(format, quality / 100);
+      const qualityVal = format === 'image/png' ? undefined : quality / 100;
+      const dataUrl = offscreen.toDataURL(format, qualityVal);
       const a = document.createElement('a');
       a.href = dataUrl;
       a.download = `noor-studio-${resolution.toLowerCase()}-${Date.now()}.${ext}`;
@@ -75,8 +78,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
-  const ratios: AspectRatioOption[] = ['original', '3:4', '1:1', '4:3', '9:16', '16:9'];
-  const resolutions: ResolutionOption[] = ['1K', '2K', '4K'];
+  const ratios: AspectRatioOption[] = ['free', 'original', '1:1', '9:16', '4:5', '16:9', '3:4', '4:3'];
+  const resolutions: ExportResolution[] = ['original', '1K', '2K', '4K'];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
@@ -100,19 +103,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
               {t.exportModal.resolution}
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {resolutions.map((res) => (
                 <button
                   key={res}
                   type="button"
                   onClick={() => setResolution(res)}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold font-mono tabular-nums border transition-colors cursor-pointer ${
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold font-mono tabular-nums border transition-colors cursor-pointer ${
                     resolution === res
                       ? 'bg-amber-500 text-zinc-950 border-amber-500'
                       : 'bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-amber-500/50'
                   }`}
                 >
-                  {res}
+                  {res === 'original' ? t.crop.original : res}
                 </button>
               ))}
             </div>
@@ -122,19 +125,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
               {t.exportModal.aspectRatio}
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {ratios.map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setAspectRatio(r)}
-                  className={`py-2 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`py-2 px-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                     aspectRatio === r
                       ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-transparent'
                       : 'bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10'
                   }`}
                 >
-                  {r === 'original' ? t.crop.original : r}
+                  {r === 'original' ? t.crop.original : r === 'free' ? t.crop.free : r}
                 </button>
               ))}
             </div>
@@ -162,7 +165,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
               <input
                 type="range"
-                min={60}
+                min={10}
                 max={100}
                 value={quality}
                 disabled={format === 'image/png'}
