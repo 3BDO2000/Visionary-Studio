@@ -1,4 +1,14 @@
-export type Language = 'ar' | 'en' | 'fr';
+export type Language =
+  | 'ar'
+  | 'en'
+  | 'fr'
+  | 'es'
+  | 'de'
+  | 'pt'
+  | 'zh'
+  | 'hi'
+  | 'ru'
+  | 'ja';
 
 export type NavTab = 'editor' | 'projects' | 'security' | 'account';
 
@@ -23,19 +33,25 @@ export type RetouchBrushMode =
   | 'burn'
   | 'hair_beard_detail';
 
-export type AspectRatioOption = 'original' | '1:1' | '3:4' | '4:3' | '9:16' | '16:9';
+export type AspectRatioOption = 'free' | 'original' | '1:1' | '3:4' | '4:3' | '9:16' | '16:9' | '4:5';
 export type ResolutionOption = '1K' | '2K' | '4K';
 
 export interface AdjustmentsState {
   exposure: number; // -100 to 100
   contrast: number; // -100 to 100
-  saturation: number; // -100 to 100
-  temperature: number; // -100 to 100
-  tint: number; // -100 to 100
   highlights: number; // -100 to 100
   shadows: number; // -100 to 100
-  clarity: number; // 0 to 100
+  whites: number; // -100 to 100
+  blacks: number; // -100 to 100
+  temperature: number; // -100 to 100
+  tint: number; // -100 to 100
+  saturation: number; // -100 to 100
+  vibrance: number; // -100 to 100
+  clarity: number; // -100 to 100
+  structure: number; // 0 to 100
+  noiseReduction: number; // 0 to 100
   vignette: number; // 0 to 100
+  blur: number; // 0 to 100
   filterId: string;
   filterIntensity: number; // 0 to 100
 }

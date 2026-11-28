@@ -1134,7 +1134,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
 
             {/* 2. COLOR & TONE */}
             {activeTool === 'color' && (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {aiMasterEnabled && (
                   <button
                     type="button"
@@ -1147,40 +1147,108 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   </button>
                 )}
 
-                {(
-                  [
-                    ['exposure', t.color.exposure, -100, 100],
-                    ['contrast', t.color.contrast, -100, 100],
-                    ['saturation', t.color.saturation, -100, 100],
-                    ['temperature', t.color.temperature, -100, 100],
-                    ['tint', t.color.tint, -100, 100],
-                    ['highlights', t.color.highlights, -100, 100],
-                    ['shadows', t.color.shadows, -100, 100],
-                    ['clarity', t.color.clarity, 0, 100],
-                    ['vignette', t.color.vignette, 0, 100],
-                  ] as Array<[keyof AdjustmentsState, string, number, number]>
-                ).map(([key, label, min, max]) => (
-                  <div key={key}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-zinc-600 dark:text-zinc-300">{label}</span>
-                      <span className="font-mono tabular-nums text-zinc-500">
-                        {snapshot.adjustments[key]}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={min}
-                      max={max}
-                      value={Number(snapshot.adjustments[key])}
-                      onChange={(e) =>
-                        updateAdjustments({ [key]: Number(e.target.value) }, false)
-                      }
-                      onMouseUp={() => onCommitSnapshot(snapshot, true)}
-                      onTouchEnd={() => onCommitSnapshot(snapshot, true)}
-                      className="w-full studio-slider"
-                    />
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500 mb-2">
+                    {t.color.basic}
                   </div>
-                ))}
+                  <div className="space-y-3">
+                    {(
+                      [
+                        ['exposure', t.color.exposure, -100, 100],
+                        ['contrast', t.color.contrast, -100, 100],
+                        ['highlights', t.color.highlights, -100, 100],
+                        ['shadows', t.color.shadows, -100, 100],
+                        ['whites', t.color.whites, -100, 100],
+                        ['blacks', t.color.blacks, -100, 100],
+                      ] as Array<[keyof AdjustmentsState, string, number, number]>
+                    ).map(([key, label, min, max]) => (
+                      <AdjustSlider
+                        key={key}
+                        label={label}
+                        min={min}
+                        max={max}
+                        value={Number(snapshot.adjustments[key])}
+                        onChange={(v) => updateAdjustments({ [key]: v }, false)}
+                        onCommit={() => onCommitSnapshot(snapshot, true)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500 mb-2">
+                    {t.color.advanced}
+                  </div>
+                  <div className="space-y-3">
+                    {(
+                      [
+                        ['temperature', t.color.temperature, -100, 100],
+                        ['tint', t.color.tint, -100, 100],
+                        ['saturation', t.color.saturation, -100, 100],
+                        ['vibrance', t.color.vibrance, -100, 100],
+                      ] as Array<[keyof AdjustmentsState, string, number, number]>
+                    ).map(([key, label, min, max]) => (
+                      <AdjustSlider
+                        key={key}
+                        label={label}
+                        min={min}
+                        max={max}
+                        value={Number(snapshot.adjustments[key])}
+                        onChange={(v) => updateAdjustments({ [key]: v }, false)}
+                        onCommit={() => onCommitSnapshot(snapshot, true)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500 mb-2">
+                    {t.color.detail}
+                  </div>
+                  <div className="space-y-3">
+                    {(
+                      [
+                        ['clarity', t.color.clarity, -100, 100],
+                        ['structure', t.color.structure, 0, 100],
+                        ['noiseReduction', t.color.noiseReduction, 0, 100],
+                      ] as Array<[keyof AdjustmentsState, string, number, number]>
+                    ).map(([key, label, min, max]) => (
+                      <AdjustSlider
+                        key={key}
+                        label={label}
+                        min={min}
+                        max={max}
+                        value={Number(snapshot.adjustments[key])}
+                        onChange={(v) => updateAdjustments({ [key]: v }, false)}
+                        onCommit={() => onCommitSnapshot(snapshot, true)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500 mb-2">
+                    {t.color.effects}
+                  </div>
+                  <div className="space-y-3">
+                    {(
+                      [
+                        ['vignette', t.color.vignette, 0, 100],
+                        ['blur', t.color.blur, 0, 100],
+                      ] as Array<[keyof AdjustmentsState, string, number, number]>
+                    ).map(([key, label, min, max]) => (
+                      <AdjustSlider
+                        key={key}
+                        label={label}
+                        min={min}
+                        max={max}
+                        value={Number(snapshot.adjustments[key])}
+                        onChange={(v) => updateAdjustments({ [key]: v }, false)}
+                        onCommit={() => onCommitSnapshot(snapshot, true)}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 

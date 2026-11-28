@@ -10,13 +10,19 @@ import type {
 export const DEFAULT_ADJUSTMENTS: AdjustmentsState = {
   exposure: 0,
   contrast: 0,
-  saturation: 0,
-  temperature: 0,
-  tint: 0,
   highlights: 0,
   shadows: 0,
+  whites: 0,
+  blacks: 0,
+  temperature: 0,
+  tint: 0,
+  saturation: 0,
+  vibrance: 0,
   clarity: 0,
+  structure: 0,
+  noiseReduction: 0,
   vignette: 0,
+  blur: 0,
   filterId: 'none',
   filterIntensity: 100,
 };
@@ -65,17 +71,24 @@ export function getAspectRatioNumber(
       return 9 / 16;
     case '16:9':
       return 16 / 9;
+    case '4:5':
+      return 4 / 5;
+    case 'free':
+      return naturalW > 0 && naturalH > 0 ? naturalW / naturalH : 3 / 4;
     default:
       return naturalW > 0 && naturalH > 0 ? naturalW / naturalH : 3 / 4;
   }
 }
 
 export function getExportDimensions(
-  resolution: ResolutionOption,
+  resolution: ResolutionOption | 'original',
   ratio: AspectRatioOption,
   baseW: number,
   baseH: number
 ): { width: number; height: number } {
+  if (resolution === 'original') {
+    return { width: Math.max(64, baseW), height: Math.max(64, baseH) };
+  }
   const longEdge = resolution === '4K' ? 3840 : resolution === '2K' ? 2048 : 1024;
   const aspect = getAspectRatioNumber(ratio, baseW, baseH);
   if (aspect >= 1) {
@@ -293,13 +306,15 @@ export async function renderCompositionToCanvas(
     const expMul = Math.pow(2, adjustments.exposure / 60);
     const contrastVal = adjustments.contrast + preset.contrastAdd * fWeight;
     const cFactor = (259 * (contrastVal + 255)) / (255 * (259 - contrastVal));
-    const satMul =
-      Math.max(0, 1 + adjustments.saturation / 100) *
-      (1 + (preset.satMul - 1) * fWeight);
+    const baseSatMul = Math.max(0, 1 + adjustments.saturation / 100);
+    const filterSatMul = 1 + (preset.satMul - 1) * fWeight;
     const tempShift = adjustments.temperature * 0.55 + preset.warmth * fWeight;
     const tintShift = adjustments.tint * 0.45;
     const hiShift = adjustments.highlights * 0.4;
     const shShift = adjustments.shadows * 0.45;
+    const whitesShift = adjustments.whites * 0.35;
+    const blacksShift = adjustments.blacks * 0.35;
+    const vibranceAmt = adjustments.vibrance / 100;
     const matteLift = preset.matteLift * fWeight;
     const rMul = 1 + (preset.rMul - 1) * fWeight;
     const gMul = 1 + (preset.gMul - 1) * fWeight;
@@ -338,12 +353,26 @@ export async function renderCompositionToCanvas(
           b += w;
         }
 
+        // Whites & Blacks
+        if (whitesShift !== 0) {
+          const ww = (lum / 255) * whitesShift;
+          r += ww;
+          g += ww;
+          b += ww;
+        }
+        if (blacksShift !== 0) {
+          const wb = ((255 - lum) / 255) * blacksShift;
+          r += wb;
+          g += wb;
+          b += wb;
+        }
+
         // Contrast
         r = cFactor * (r - 128) + 128 + matteLift;
         g = cFactor * (g - 128) + 128 + matteLift;
         b = cFactor * (b - 128) + 128 + matteLift;
 
-        // Saturation / Monochrome
+        // Saturation / Vibrance / Monochrome
         const gray = 0.299 * r + 0.587 * g + 0.114 * b;
         if (preset.mono && fWeight > 0.01) {
           const monoR = gray;
@@ -353,9 +382,20 @@ export async function renderCompositionToCanvas(
           g = g * (1 - fWeight) + monoG * fWeight;
           b = b * (1 - fWeight) + monoB * fWeight;
         } else {
+          const satMul = baseSatMul * filterSatMul;
           r = gray + (r - gray) * satMul;
           g = gray + (g - gray) * satMul;
           b = gray + (b - gray) * satMul;
+          // Vibrance: scale saturation boost by how far the pixel is from gray
+          if (vibranceAmt !== 0) {
+            const mx = Math.max(r, g, b);
+            const mn = Math.min(r, g, b);
+            const sat = mx - mn;
+            const vibFactor = 1 + vibranceAmt * (1 - sat / 255);
+            r = gray + (r - gray) * vibFactor;
+            g = gray + (g - gray) * vibFactor;
+            b = gray + (b - gray) * vibFactor;
+          }
         }
 
         // Vignette
@@ -383,8 +423,20 @@ export async function renderCompositionToCanvas(
       }
     }
 
-    // Subtle Clarity (unsharp luminance boost when clarity > 0)
-    if (adjustments.clarity > 5 && outW <= 2200) {
+    // Blur (Gaussian-ish via box blur passes)
+    if (adjustments.blur > 1) {
+      const radius = Math.max(1, Math.round((adjustments.blur / 100) * 6));
+      boxBlur(data, outW, outH, radius);
+    }
+
+    // Noise reduction (simple luminance smoothing)
+    if (adjustments.noiseReduction > 5) {
+      const strength = adjustments.noiseReduction / 100;
+      luminanceDenoise(data, outW, outH, strength);
+    }
+
+    // Clarity (midtone contrast / unsharp) — supports negative clarity
+    if (Math.abs(adjustments.clarity) > 3 && outW <= 2200) {
       const amount = (adjustments.clarity / 100) * 0.35;
       const copy = new Uint8ClampedArray(data);
       const stride = outW * 4;
@@ -398,6 +450,29 @@ export async function renderCompositionToCanvas(
                 copy[idx - 4 + c] +
                 copy[idx + 4 + c]) *
               0.25;
+            const sharpened = copy[idx + c] + (copy[idx + c] - blur) * amount;
+            data[idx + c] = sharpened < 0 ? 0 : sharpened > 255 ? 255 : sharpened;
+          }
+        }
+      }
+    }
+
+    // Structure (stronger high-frequency detail boost)
+    if (adjustments.structure > 3 && outW <= 2200) {
+      const amount = (adjustments.structure / 100) * 0.7;
+      const copy = new Uint8ClampedArray(data);
+      const stride = outW * 4;
+      for (let y = 2; y < outH - 2; y++) {
+        for (let x = 2; x < outW - 2; x++) {
+          const idx = y * stride + x * 4;
+          for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (let dy2 = -2; dy2 <= 2; dy2++) {
+              for (let dx2 = -2; dx2 <= 2; dx2++) {
+                sum += copy[idx + dy2 * stride + dx2 * 4 + c];
+              }
+            }
+            const blur = sum / 25;
             const sharpened = copy[idx + c] + (copy[idx + c] - blur) * amount;
             data[idx + c] = sharpened < 0 ? 0 : sharpened > 255 ? 255 : sharpened;
           }
@@ -548,4 +623,73 @@ export async function imageUrlToBase64DataUrl(src: string, maxDimension = 1600):
   c.height = h;
   c.getContext('2d')!.drawImage(img, 0, 0, w, h);
   return c.toDataURL('image/jpeg', 0.9);
+}
+
+function boxBlur(data: Uint8ClampedArray, w: number, h: number, radius: number): void {
+  const tmp = new Uint8ClampedArray(data.length);
+  // Horizontal pass
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, count = 0;
+      const row = y * w;
+      for (let k = -radius; k <= radius; k++) {
+        const xx = x + k;
+        if (xx < 0 || xx >= w) continue;
+        const idx = (row + xx) * 4;
+        r += data[idx];
+        g += data[idx + 1];
+        b += data[idx + 2];
+        count++;
+      }
+      const o = (row + x) * 4;
+      tmp[o] = r / count;
+      tmp[o + 1] = g / count;
+      tmp[o + 2] = b / count;
+      tmp[o + 3] = data[o + 3];
+    }
+  }
+  // Vertical pass
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, count = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const yy = y + k;
+        if (yy < 0 || yy >= h) continue;
+        const idx = (yy * w + x) * 4;
+        r += tmp[idx];
+        g += tmp[idx + 1];
+        b += tmp[idx + 2];
+        count++;
+      }
+      const o = (y * w + x) * 4;
+      data[o] = r / count;
+      data[o + 1] = g / count;
+      data[o + 2] = b / count;
+    }
+  }
+}
+
+function luminanceDenoise(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  strength: number
+): void {
+  const copy = new Uint8ClampedArray(data);
+  const stride = w * 4;
+  const blend = Math.min(0.8, strength * 0.5);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * stride + x * 4;
+      for (let c = 0; c < 3; c++) {
+        const neighbors =
+          (copy[idx - stride + c] +
+            copy[idx + stride + c] +
+            copy[idx - 4 + c] +
+            copy[idx + 4 + c]) *
+          0.25;
+        data[idx + c] = copy[idx + c] * (1 - blend) + neighbors * blend;
+      }
+    }
+  }
 }
