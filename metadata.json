@@ -1,0 +1,6 @@
+{
+  "name": "Noor Studio",
+  "description": "Professional AI and manual photo editing web studio with Arabic, English, and French localization, 4K export, layers, masking, and hardened security.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
