@@ -43,13 +43,24 @@ export interface SmartAnalysisResult {
 export async function analyzeImageWithGemini(params: {
   imageDataUrl: string;
   goal: 'portrait_enhance' | 'color_match' | 'lighting_balance' | 'hair_beard_detail';
-  language: 'ar' | 'en' | 'fr';
+  language: 'ar' | 'en' | 'fr' | 'es' | 'de' | 'pt' | 'zh' | 'hi' | 'ru' | 'ja';
 }): Promise<SmartAnalysisResult> {
   const ai = getGeminiClient();
   const { mimeType, data } = parseDataUrl(params.imageDataUrl);
 
-  const langLabel =
-    params.language === 'ar' ? 'Arabic' : params.language === 'fr' ? 'French' : 'English';
+  const langLabels: Record<string, string> = {
+    ar: 'Arabic',
+    en: 'English',
+    fr: 'French',
+    es: 'Spanish',
+    de: 'German',
+    pt: 'Portuguese',
+    zh: 'Simplified Chinese',
+    hi: 'Hindi',
+    ru: 'Russian',
+    ja: 'Japanese',
+  };
+  const langLabel = langLabels[params.language] ?? 'English';
 
   const response = await ai.models.generateContent({
     model: 'gemini-4-hydrogen',
@@ -157,7 +168,7 @@ export async function editImageWithGemini(params: {
   prompt: string;
   preserveFace: boolean;
   resolution: '1K' | '2K' | '4K';
-  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9';
+  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9' | '4:5';
 }): Promise<{ imageDataUrl: string; note: string; modelUsed: string }> {
   const ai = getGeminiClient();
   const baseImage = parseDataUrl(params.imageDataUrl);
@@ -220,7 +231,7 @@ export async function compositeImageWithGemini(params: {
   instruction: string;
   preserveFace: boolean;
   resolution: '1K' | '2K' | '4K';
-  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9';
+  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9' | '4:5';
 }): Promise<{ imageDataUrl: string; note: string; modelUsed: string }> {
   const ai = getGeminiClient();
   const subject = parseDataUrl(params.subjectDataUrl);
@@ -264,7 +275,7 @@ export async function generateImageWithGemini(params: {
   prompt: string;
   style?: string;
   resolution: '1K' | '2K' | '4K';
-  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9';
+  aspectRatio: '1:1' | '3:4' | '4:3' | '9:16' | '16:9' | '4:5';
 }): Promise<{ imageDataUrl: string; note: string; modelUsed: string }> {
   const ai = getGeminiClient();
   const model = selectImageModel(params.resolution, false);

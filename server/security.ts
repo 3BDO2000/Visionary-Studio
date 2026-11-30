@@ -288,7 +288,9 @@ export const projectUpsertSchema = z.object({
 export const aiAnalyzeSchema = z.object({
   imageDataUrl: z.string().max(12_000_000).regex(base64ImageRegex, 'Invalid image payload'),
   goal: z.enum(['portrait_enhance', 'color_match', 'lighting_balance', 'hair_beard_detail']),
-  language: z.enum(['ar', 'en', 'fr']).default('ar'),
+  language: z
+    .enum(['ar', 'en', 'fr', 'es', 'de', 'pt', 'zh', 'hi', 'ru', 'ja'])
+    .default('ar'),
 });
 
 export const aiEditSchema = z.object({
@@ -302,7 +304,7 @@ export const aiEditSchema = z.object({
   prompt: z.string().trim().min(2).max(1000),
   preserveFace: z.boolean().default(true),
   resolution: z.enum(['1K', '2K', '4K']).default('2K'),
-  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9']).default('3:4'),
+  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9', '4:5']).default('3:4'),
 });
 
 export const aiCompositeSchema = z.object({
@@ -311,14 +313,14 @@ export const aiCompositeSchema = z.object({
   instruction: z.string().trim().max(800).default(''),
   preserveFace: z.boolean().default(true),
   resolution: z.enum(['1K', '2K', '4K']).default('2K'),
-  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9']).default('3:4'),
+  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9', '4:5']).default('3:4'),
 });
 
 export const aiGenerateSchema = z.object({
   prompt: z.string().trim().min(3).max(1000),
   style: z.string().trim().max(120).optional(),
   resolution: z.enum(['1K', '2K', '4K']).default('2K'),
-  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9']).default('3:4'),
+  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9', '4:5']).default('3:4'),
 });
 
 export const adminUpdateUserSchema = z.object({
