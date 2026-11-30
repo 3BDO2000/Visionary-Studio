@@ -323,6 +323,15 @@ export const aiGenerateSchema = z.object({
   aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9', '4:5']).default('3:4'),
 });
 
+export const aiBgReplaceSchema = z.object({
+  subjectDataUrl: z.string().max(12_000_000).regex(base64ImageRegex, 'Invalid subject image'),
+  backgroundDataUrl: z.string().max(12_000_000).regex(base64ImageRegex, 'Invalid background image'),
+  instruction: z.string().trim().max(800).default(''),
+  preserveFace: z.boolean().default(true),
+  resolution: z.enum(['1K', '2K', '4K']).default('2K'),
+  aspectRatio: z.enum(['1:1', '3:4', '4:3', '9:16', '16:9', '4:5']).default('3:4'),
+});
+
 export const adminUpdateUserSchema = z.object({
   role: z.enum(['user', 'admin']).optional(),
   isActive: z.boolean().optional(),

@@ -36,6 +36,7 @@ import {
   aiCompositeSchema,
   aiEditSchema,
   aiGenerateSchema,
+  aiBgReplaceSchema,
   aiRateLimiter,
   apiRateLimiter,
   claimAdminSchema,
@@ -624,6 +625,29 @@ export async function createApp() {
         ...parsed.data,
         prompt: sanitizePlainText(parsed.data.prompt, 1000),
         style: parsed.data.style ? sanitizePlainText(parsed.data.style, 120) : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      handleAiError(err, res);
+    }
+  });
+
+  app.post('/api/ai/bg-replace', aiRateLimiter, async (req: Request, res: Response) => {
+    const parsed = aiBgReplaceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid background replacement payload', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    try {
+      const result = await compositeImageWithGemini({
+        subjectDataUrl: parsed.data.subjectDataUrl,
+        backgroundDataUrl: parsed.data.backgroundDataUrl,
+        instruction:
+          'Replace the background entirely with the provided background image. Cut the subject out cleanly with accurate edge segmentation and match the lighting, shadows, and ambient color of the new scene. ' +
+          parsed.data.instruction,
+        preserveFace: parsed.data.preserveFace,
+        resolution: parsed.data.resolution,
+        aspectRatio: parsed.data.aspectRatio,
       });
       res.json(result);
     } catch (err) {

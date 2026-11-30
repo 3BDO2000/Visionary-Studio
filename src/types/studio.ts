@@ -18,6 +18,7 @@ export type ToolCategory =
   | 'filters'
   | 'layers'
   | 'retouch'
+  | 'background'
   | 'ai_face'
   | 'ai_composite'
   | 'ai_generate';
