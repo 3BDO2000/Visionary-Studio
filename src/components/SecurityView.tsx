@@ -78,7 +78,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ lang, user, posture 
     }
   };
 
-  const controlsList: Array<{ key: string; ar: string; en: string; fr: string; active: boolean }> = [
+  const controlsList: Array<{ key: string } & Partial<Record<Language, string>> & { active: boolean }> = [
     {
       key: 'authJwtRevocable',
       ar: 'مصادقة JWT قابلة للإلغاء مع إصدار الجلسة (Session Version)',
@@ -170,7 +170,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ lang, user, posture 
                 }`}
               />
               <span className="text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-                {ctrl[lang]}
+                {ctrl[lang] ?? ctrl.en}
               </span>
             </div>
           ))}
