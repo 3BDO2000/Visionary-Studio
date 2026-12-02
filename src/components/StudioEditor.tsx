@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Blend,
   Brush,
@@ -10,6 +10,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   ImagePlus,
+  Images,
   Layers,
   Lock,
   Moon,
@@ -50,6 +51,13 @@ import {
   renderCompositionToCanvas,
 } from '../utils/canvasEngine';
 import { apiRequest } from '../utils/api';
+import {
+  BACKGROUND_CATEGORIES,
+  BACKGROUND_PRESETS,
+  renderBackgroundToDataUrl,
+  type BackgroundPreset,
+} from '../utils/backgroundLibrary';
+import { replaceBackground } from '../utils/backgroundReplace';
 
 interface StudioEditorProps {
   lang: Language;
@@ -145,6 +153,14 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
   } | null>(null);
   const [saveTitle, setSaveTitle] = useState('');
   const [showSamplesMenu, setShowSamplesMenu] = useState(false);
+
+  // Background studio + mobile panel visibility
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [bgSearch, setBgSearch] = useState('');
+  const [bgCategory, setBgCategory] = useState<string | null>(null);
+  const [bgMatchLighting, setBgMatchLighting] = useState(true);
+  const [bgBusy, setBgBusy] = useState(false);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
 
   // Canvas refs
   const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -730,6 +746,121 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     }
   };
 
+  const bgThumbs = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of BACKGROUND_PRESETS) {
+      map[p.id] = renderBackgroundToDataUrl(p, 96, 96);
+    }
+    return map;
+  }, []);
+
+  const filteredPresets = useMemo(() => {
+    const q = bgSearch.trim().toLowerCase();
+    return BACKGROUND_PRESETS.filter(
+      (p) =>
+        (!bgCategory || p.category === bgCategory) &&
+        (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+    );
+  }, [bgSearch, bgCategory]);
+
+  const selectedPreset =
+    filteredPresets.find((p) => p.id === selectedPresetId) ??
+    BACKGROUND_PRESETS.find((p) => p.id === selectedPresetId) ??
+    null;
+
+  const commitSubjectLayer = (imageDataUrl: string, name: string) => {
+    const newLayer: StudioLayer = {
+      id: `bg-${Date.now()}`,
+      name,
+      kind: 'subject',
+      imageDataUrl,
+      visible: true,
+      opacity: 1,
+      blendMode: 'source-over',
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    };
+    onCommitSnapshot(
+      {
+        layers: [newLayer],
+        activeLayerId: newLayer.id,
+        adjustments: DEFAULT_ADJUSTMENTS,
+        transform: DEFAULT_TRANSFORM,
+        retouchOverlayDataUrl: undefined,
+      },
+      true
+    );
+  };
+
+  const handleLocalBgReplace = async (preset: BackgroundPreset) => {
+    if (bgBusy) return;
+    setBgBusy(true);
+    setStatusBanner(null);
+    try {
+      const subjectLayer =
+        snapshot.layers.find((l) => l.kind === 'subject') ?? snapshot.layers[0];
+      const outW = Math.min(1600, canvasDimensions.width || 1600);
+      const outH =
+        canvasDimensions.width > 0 && canvasDimensions.height > 0
+          ? Math.round((canvasDimensions.height / canvasDimensions.width) * outW)
+          : Math.round(outW * 1.25);
+      const backgroundDataUrl = renderBackgroundToDataUrl(preset, outW, outH);
+      const subjectDataUrl = await imageUrlToBase64DataUrl(subjectLayer.imageDataUrl, outW);
+      const result = await replaceBackground({
+        sourceImageDataUrl: subjectDataUrl,
+        backgroundDataUrl,
+        outputWidth: outW,
+        outputHeight: outH,
+        matchLighting: bgMatchLighting,
+      });
+      commitSubjectLayer(result, preset.name);
+      setStatusBanner({ type: 'success', text: t.bgStudio.title });
+      setPanelOpen(false);
+    } catch (err) {
+      setStatusBanner({ type: 'error', text: (err as Error).message });
+    } finally {
+      setBgBusy(false);
+    }
+  };
+
+  const handleAiBgReplace = async (preset: BackgroundPreset) => {
+    if (!aiMasterEnabled || aiBusy) return;
+    setAiBusy(true);
+    setBgBusy(true);
+    setStatusBanner(null);
+    try {
+      const subjectLayer =
+        snapshot.layers.find((l) => l.kind === 'subject') ?? snapshot.layers[0];
+      const subjectDataUrl = await imageUrlToBase64DataUrl(subjectLayer.imageDataUrl, 1400);
+      const backgroundDataUrl = renderBackgroundToDataUrl(preset, 1024, 1280);
+      const res = await apiRequest<{ imageDataUrl: string; note: string }>('/api/ai/bg-replace', {
+        method: 'POST',
+        body: JSON.stringify({
+          subjectDataUrl,
+          backgroundDataUrl,
+          instruction: `Place the subject seamlessly on a ${preset.name} background (${preset.category} style). Keep edges clean and natural.`,
+          preserveFace,
+          resolution: aiResolution,
+          aspectRatio:
+            aiAspectRatio === 'original' || aiAspectRatio === 'free' ? '3:4' : aiAspectRatio,
+        }),
+      });
+      commitSubjectLayer(res.imageDataUrl, preset.name);
+      setStatusBanner({ type: 'success', text: res.note || t.messages.aiApplied });
+      setPanelOpen(false);
+    } catch (err) {
+      const e = err as Error & { needsPaidKey?: boolean };
+      setStatusBanner({
+        type: 'error',
+        text: e.needsPaidKey ? t.messages.paidKeyHint : e.message,
+      });
+    } finally {
+      setAiBusy(false);
+      setBgBusy(false);
+    }
+  };
+
   const handleTriggerSave = async () => {
     const canvas = mainCanvasRef.current;
     if (!canvas) return;
@@ -755,6 +886,7 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
     { id: 'filters', label: t.tools.filters, icon: Palette },
     { id: 'layers', label: t.tools.layers, icon: Layers },
     { id: 'retouch', label: t.tools.retouch, icon: Brush },
+    { id: 'background', label: t.tools.background, icon: Images },
     { id: 'ai_face', label: t.tools.ai_face, icon: UserCheck, isAi: true },
     { id: 'ai_composite', label: t.tools.ai_composite, icon: Blend, isAi: true },
     { id: 'ai_generate', label: t.tools.ai_generate, icon: Wand2, isAi: true },
@@ -859,6 +991,19 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            title={t.tools.color}
+            aria-expanded={panelOpen}
+            className={`lg:hidden p-1.5 rounded-lg border cursor-pointer ${
+              panelOpen
+                ? 'bg-amber-500/20 border-amber-500 text-amber-600 dark:text-amber-300'
+                : 'border-zinc-300 dark:border-white/10 bg-white dark:bg-[#1A1E25]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             disabled={!canUndo}
             onClick={onUndo}
             title={t.toolbar.undo}
@@ -945,9 +1090,13 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
       </div>
 
       {/* Main 3-Pane Workspace */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-        {/* Left Tool Rail + Inspector */}
-        <aside className="w-full lg:w-80 xl:w-88 border-b lg:border-b-0 lg:border-e border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13161B] flex flex-col min-h-0 shrink-0">
+      <div className="flex-1 flex flex-col-reverse lg:flex-row min-h-0 overflow-hidden">
+        {/* Left Tool Rail + Inspector (collapsible on mobile, canvas stays on top) */}
+        <aside
+          className={`${
+            panelOpen ? 'flex max-h-[46vh] lg:max-h-none' : 'hidden'
+          } lg:flex w-full lg:w-80 xl:w-88 border-b lg:border-b-0 lg:border-e border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13161B] flex-col min-h-0 shrink-0`}
+        >
           {/* Tool Tabs */}
           <div className="grid grid-cols-4 border-b border-zinc-200 dark:border-white/10 p-1.5 gap-1">
             {toolItems.map((item) => {
@@ -959,7 +1108,10 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   key={item.id}
                   type="button"
                   disabled={disabled}
-                  onClick={() => setActiveTool(item.id)}
+                  onClick={() => {
+                    setActiveTool(item.id);
+                    setPanelOpen(true);
+                  }}
                   title={item.label}
                   className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
                     active
@@ -1524,6 +1676,122 @@ export const StudioEditor: React.FC<StudioEditorProps> = ({
                   <Eraser className="w-3.5 h-3.5" />
                   <span>{t.retouch.clearRetouch}</span>
                 </button>
+              </div>
+            )}
+
+            {/* 5b. BACKGROUND STUDIO (local preset library + local/AI blending) */}
+            {activeTool === 'background' && (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold">{t.bgStudio.title}</h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                    {t.bgStudio.presets} · {BACKGROUND_PRESETS.length}
+                  </p>
+                </div>
+
+                <input
+                  type="text"
+                  value={bgSearch}
+                  onChange={(e) => setBgSearch(e.target.value)}
+                  placeholder={t.bgStudio.searchPlaceholder}
+                  className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0B0D10] px-3 py-2 text-xs"
+                />
+
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBgCategory(null)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                      bgCategory === null
+                        ? 'bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-300'
+                        : 'border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    {t.bgStudio.allCategories}
+                  </button>
+                  {BACKGROUND_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setBgCategory(cat === bgCategory ? null : cat)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                        bgCategory === cat
+                          ? 'bg-amber-500/15 border-amber-500 text-amber-600 dark:text-amber-300'
+                          : 'border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto pe-1">
+                  {filteredPresets.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPresetId(p.id)}
+                      title={p.name}
+                      className={`rounded-lg overflow-hidden border cursor-pointer ${
+                        selectedPresetId === p.id
+                          ? 'border-amber-500 ring-1 ring-amber-500'
+                          : 'border-zinc-200 dark:border-white/10 hover:border-amber-500/40'
+                      }`}
+                    >
+                      <img
+                        src={bgThumbs[p.id]}
+                        alt={p.name}
+                        className="w-full aspect-square object-cover"
+                      />
+                      <div className="px-1 py-1 text-[10px] truncate text-center">{p.name}</div>
+                    </button>
+                  ))}
+                  {filteredPresets.length === 0 && (
+                    <p className="col-span-3 text-xs text-zinc-500 py-4 text-center">
+                      {t.bgStudio.searchPlaceholder}
+                    </p>
+                  )}
+                </div>
+
+                <label className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0B0D10] cursor-pointer">
+                  <span className="text-xs font-medium">{t.bgStudio.matchLighting}</span>
+                  <input
+                    type="checkbox"
+                    checked={bgMatchLighting}
+                    onChange={(e) => setBgMatchLighting(e.target.checked)}
+                    className="accent-amber-500 w-4 h-4"
+                  />
+                </label>
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={bgBusy || !selectedPreset}
+                    onClick={() => selectedPreset && handleLocalBgReplace(selectedPreset)}
+                    className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 cursor-pointer"
+                  >
+                    {bgBusy ? t.bgStudio.processing : t.bgStudio.applyLocal}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!aiMasterEnabled || aiBusy || bgBusy || !selectedPreset}
+                    onClick={() => selectedPreset && handleAiBgReplace(selectedPreset)}
+                    className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold border border-amber-500/50 text-amber-600 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    {aiBusy ? t.messages.loading : t.bgStudio.applyAi}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedPreset}
+                    onClick={() =>
+                      selectedPreset &&
+                      handleSetManualBackground(bgThumbs[selectedPreset.id], selectedPreset.name)
+                    }
+                    className="w-full py-2 px-4 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {t.bgStudio.useInBackground}
+                  </button>
+                </div>
               </div>
             )}
 
